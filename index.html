@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小二模擬電車之旅 · 認地標記時間</title>
+<style>
+  :root{
+    --tram-green:#0f6b4f; --tram-cream:#f6f1e3; --tram-dark:#123528;
+    --highlight:#ffd23f; --card:#ffffff; --muted:#6b7a72;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:#e8efe9;color:var(--tram-dark);min-height:100vh}
+  header{background:var(--tram-green);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  header h1{font-size:clamp(18px,3.5vw,28px);letter-spacing:1px}
+  header .sub{font-size:14px;opacity:.85}
+  main{max-width:1100px;margin:0 auto;padding:18px}
+
+  /* 路線圖 */
+  .route{background:var(--card);border-radius:16px;padding:18px 14px 10px;box-shadow:0 2px 8px rgba(0,0,0,.08);position:relative}
+  .track{position:relative;height:70px}
+  .rail{position:absolute;left:4%;right:4%;top:44px;height:6px;background:repeating-linear-gradient(90deg,var(--tram-green) 0 18px,#c8d8cf 18px 26px);border-radius:3px}
+  .stop{position:absolute;top:22px;width:26px;height:26px;border-radius:50%;background:#fff;border:4px solid #b9c8c0;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;font-weight:700;color:#b9c8c0}
+  .stop.done{background:var(--highlight);border-color:var(--tram-green);color:var(--tram-dark)}
+  .stop-label{position:absolute;top:0;transform:translateX(-50%);font-size:13px;white-space:nowrap;color:var(--muted)}
+  #tramIcon{position:absolute;top:36px;font-size:34px;transform:translateX(-50%);transition:left 1s linear}
+
+  /* 主畫面 */
+  .stage{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:18px;margin-top:18px}
+  @media(max-width:760px){.stage{grid-template-columns:1fr}}
+  .clock-card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08);text-align:center}
+  .clock-card h2{font-size:16px;color:var(--muted);margin-bottom:6px}
+  .digital{margin-top:10px;background:var(--tram-dark);color:var(--highlight);border-radius:10px;padding:10px;font-size:clamp(22px,4vw,34px);font-weight:700;min-height:60px;display:flex;align-items:center;justify-content:center;filter:blur(0)}
+  .digital.hidden{color:transparent;border:3px dashed #4d6f60}
+  .hint{font-size:13px;color:var(--muted);margin-top:6px}
+
+  .scene-card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08);display:flex;flex-direction:column;gap:12px}
+  .scene-photo{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:12px;background:#dde6e0}
+  .scene-title{font-size:clamp(18px,3vw,24px);font-weight:800}
+  .quiz{display:flex;flex-wrap:wrap;gap:10px}
+  .quiz button{font-size:18px;padding:10px 16px;border-radius:10px;border:2px solid var(--tram-green);background:#fff;cursor:pointer;font-weight:700}
+  .quiz button.correct{background:var(--tram-green);color:#fff}
+  .quiz button.wrong{opacity:.35}
+  .quiz button:disabled{cursor:default}
+  .record-tip{background:#fff7d6;border-left:6px solid var(--highlight);padding:10px 12px;border-radius:8px;font-size:17px;font-weight:600}
+  .arrived{font-size:clamp(20px,3vw,28px);font-weight:800;color:var(--tram-green)}
+
+  /* 控制 */
+  .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;justify-content:center}
+  .controls button{font-size:19px;font-weight:700;padding:14px 22px;border-radius:12px;border:none;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+  #btnGo{background:var(--tram-green);color:#fff}
+  #btnPause{background:#fff;border:2px solid var(--tram-green)}
+  #btnReveal{background:#fff;border:2px solid var(--muted);color:var(--tram-dark)}
+  #btnReset{background:#eee;color:#444}
+  .mode{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--muted)}
+  .mode button{padding:8px 14px;border-radius:10px;border:2px solid var(--muted);background:#fff;font-weight:700;cursor:pointer}
+  .mode button.active{background:var(--tram-dark);color:#fff;border-color:var(--tram-dark)}
+  .speedbox{font-size:15px;color:var(--muted)}
+  .speedbox button{padding:6px 12px;border-radius:8px;border:2px solid var(--muted);background:#fff;font-weight:700;cursor:pointer}
+  .speedbox button.active{background:var(--tram-dark);color:#fff;border-color:var(--tram-dark)}
+
+  /* 總結 */
+  #finish{display:none;background:#fff;border-radius:16px;padding:20px;margin-top:18px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  #finish h2{margin-bottom:10px}
+  #finish ol{margin:10px 0 0 26px;line-height:2.2;font-size:18px}
+  .checkline{border-bottom:3px dotted #999;display:inline-block;min-width:90px;text-align:center;font-weight:700}
+
+  footer{max-width:1100px;margin:20px auto 30px;padding:0 18px;font-size:12px;color:#8a968f;line-height:1.7}
+  footer a{color:#5b7a6d}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🚋 模擬電車之旅：認地標・記時間</h1>
+    <div class="sub">第二次主題學習週 · 小二數學「時間」| 上環 → 銅鑼灣</div>
+  </div>
+  <div class="mode">
+    <button id="modeEasy" class="active">練習模式（有地標名）</button>
+    <button id="modeHard">挑戰模式（認相片選名）</button>
+  </div>
+</header>
+
+<main>
+  <section class="route">
+    <div class="track">
+      <div class="rail"></div>
+      <div id="tramIcon">🚋</div>
+    </div>
+  </section>
+
+  <section class="stage">
+    <div class="clock-card">
+      <h2>⏰ 睇鐘記時間</h2>
+      <svg id="clock" viewBox="0 0 200 200" width="100%" style="max-width:260px">
+        <circle cx="100" cy="100" r="96" fill="#fff" stroke="#123528" stroke-width="5"/>
+        <g id="ticks"></g>
+        <text x="100" y="30" font-size="18" font-weight="bold" text-anchor="middle" fill="#123528">12</text>
+        <text x="176" y="106" font-size="14" font-weight="bold" text-anchor="middle" fill="#123528">3</text>
+        <text x="100" y="182" font-size="14" font-weight="bold" text-anchor="middle" fill="#123528">6</text>
+        <text x="25" y="106" font-size="14" font-weight="bold" text-anchor="middle" fill="#123528">9</text>
+        <line id="hourHand" x1="100" y1="100" x2="100" y2="58" stroke="#123528" stroke-width="7" stroke-linecap="round"/>
+        <line id="minHand" x1="100" y1="100" x2="100" y2="30" stroke="#0f6b4f" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="100" cy="100" r="6" fill="#123528"/>
+      </svg>
+      <div class="digital hidden" id="digital">上午 9時05分</div>
+      <div class="hint">先自己睇鐘寫低，先撳「顯示答案」核對 👀</div>
+    </div>
+
+    <div class="scene-card">
+      <div id="sceneName" class="scene-title">準備出發：上環（西港城）上車站</div>
+      <img id="scenePhoto" class="scene-photo" src="images/sheung-wan.jpg" alt="地點相片">
+      <div id="quizArea" class="quiz" style="display:none"></div>
+      <div id="recordTip" class="record-tip" style="display:none">✏️ 到站！喺工作紙記低：<b>上午＿＿時＿＿分</b>，記好先叫我開車。</div>
+      <div id="arrivedMsg" class="arrived" style="display:none">🎉 到達銅鑼灣總站！好計得落，一齊做下面嘅計算題！</div>
+    </div>
+  </section>
+
+  <section class="controls">
+    <button id="btnGo">▶️ 出發</button>
+    <button id="btnPause">⏸️ 停車</button>
+    <button id="btnReveal">🔎 顯示答案</button>
+    <button id="btnReset">🔄 重新開始</button>
+    <div class="speedbox">速度：
+      <button id="spdSlow" class="active">慢（1分鐘＝5秒）</button>
+      <button id="spdFast">快（1分鐘＝2秒）</button>
+    </div>
+  </section>
+
+  <section id="finish">
+    <h2>🧮 到站小挑戰（喺工作紙計）</h2>
+    <ol>
+      <li>由上環上車（上午 9 時 5 分）到銅鑼灣落車（上午 9 時 24 分），全程用咗
+        <span class="checkline"></span> 分鐘。</li>
+      <li>由終審法院大樓去到崇光百貨，電車行咗
+        <span class="checkline"></span> 分鐘。</li>
+      <li>五個地標入面，你最鍾意邊個？圈返佢，講一個原因畀同學聽。</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  圖片來源：Wikimedia Commons（CC 授權）——
+  <a href="https://commons.wikimedia.org/wiki/File:Sheung_Wan_(Western_Market)_Tram_Terminus_(20181202133058).jpg" target="_blank" rel="noopener">上環電車總站</a>｜
+  <a href="https://commons.wikimedia.org/wiki/File:Legislative_Council_Building_HK.jpg" target="_blank" rel="noopener">終審法院大樓</a>｜
+  <a href="https://commons.wikimedia.org/wiki/File:Southorn_Playground_in_Wanchai.jpg" target="_blank" rel="noopener">修頓球場</a>｜
+  <a href="https://commons.wikimedia.org/wiki/File:Sogo_Hong_Kong,_Causeway_Bay_(Hong_Kong).jpg" target="_blank" rel="noopener">崇光百貨</a>｜
+  <a href="https://commons.wikimedia.org/wiki/File:HK_CWB_Tram_Terminus_銅鑼灣總站_Causeway_Bay_Road_怡和街_Yee_Wo_Street_Oct_2017_IX1_body_ads_27_Bank_of_China_01.jpg" target="_blank" rel="noopener">銅鑼灣電車總站</a>
+  <br>本頁只作教學用途。模擬時間經壓縮，並非真實行車時間。
+</footer>
+
+<script>
+const STOPS = [
+  {min:9*60+5,  name:"上環（西港城）上車站", img:"images/sheung-wan.jpg",  act:"上車 🚋", desc:"我哋喺呢度上車，記低上車時間！"},
+  {min:9*60+12, name:"終審法院大樓",         img:"images/court.jpg",       act:"經過 🏛️", desc:"金色圓頂大樓出現喇！"},
+  {min:9*60+16, name:"修頓球場",             img:"images/southorn.jpg",    act:"經過 🏟️", desc:"見到球場個大牌坊！"},
+  {min:9*60+20, name:"崇光百貨（SOGO）",     img:"images/sogo.jpg",        act:"經過 🏬", desc:"大招牌好易認！"},
+  {min:9*60+24, name:"銅鑼灣總站",           img:"images/cwb-terminus.jpg",act:"落車 🚉", desc:"終點站，全體落車！"},
+];
+const START = STOPS[0].min, END = STOPS[STOPS.length-1].min;
+const $ = id => document.getElementById(id);
+let now = START, running = false, mode = "easy", speedMs = 5000, stopped = true, revealed = false;
+let timer = null;
+
+/* 時鐘刻度 */
+(function(){
+  const g = $("ticks");
+  for(let i=0;i<60;i++){
+    const a = i*6*Math.PI/180, big = i%5===0;
+    const r1 = big?78:85, r2 = 91;
+    const l = document.createElementNS("http://www.w3.org/2000/svg","line");
+    l.setAttribute("x1",100+r1*Math.sin(a)); l.setAttribute("y1",100-r1*Math.cos(a));
+    l.setAttribute("x2",100+r2*Math.sin(a)); l.setAttribute("y2",100-r2*Math.cos(a));
+    l.setAttribute("stroke", big?"#123528":"#9fb3a9"); l.setAttribute("stroke-width", big?3:1.5);
+    g.appendChild(l);
+  }
+})();
+
+/* 站牌 */
+(function(){
+  const track = document.querySelector(".track");
+  STOPS.forEach((s,i)=>{
+    const pct = 4 + i*(92/(STOPS.length-1));
+    const label = document.createElement("div");
+    label.className="stop-label"; label.style.left=pct+"%"; label.textContent=s.name.replace("（","（\n").replace("（\n西港城）","");
+    label.textContent=s.name.split("（")[0];
+    label.style.fontSize="12px"; label.style.fontWeight="700";
+    track.appendChild(label);
+    label.id="stopLabel"+i;
+    const dot = document.createElement("div");
+    dot.className="stop"; dot.id="stop"+i; dot.style.left=pct+"%"; dot.textContent=i+1;
+    track.appendChild(dot);
+  });
+  $("tramIcon").style.left = "4%";
+})();
+
+function fmt(min){
+  const h24 = Math.floor(min/60), m = min%60;
+  const h = h24>12?h24-12:h24, ap = h24<12?"上午":"下午";
+  const mStr = m<10?"0"+m:m;
+  return `${ap} ${h}時${mStr}分`;
+}
+function drawClock(min){
+  const h24 = Math.floor(min/60), m = min%60;
+  const hd = ((h24%12)+m/60)*30, md = m*6;
+  $("hourHand").setAttribute("transform",`rotate(${hd} 100 100)`);
+  $("minHand").setAttribute("transform",`rotate(${md} 100 100)`);
+  $("digital").textContent = fmt(min);
+}
+function updateStops(){
+  STOPS.forEach((s,i)=>{
+    const el=$("stop"+i);
+    el.classList.toggle("done", now>=s.min);
+  });
+}
+function setScene(s,i){
+  $("sceneName").textContent = s.name + " · " + s.act;
+  $("scenePhoto").src = s.img; $("scenePhoto").alt = s.name;
+  $("recordTip").style.display="block";
+  $("arrivedMsg").style.display = "none";
+  $("scenePhoto").style.display="block";
+  if(mode==="hard" && i>0){ showQuiz(i); } else { $("quizArea").style.display="none"; }
+}
+function showQuiz(correctIdx){
+  const area=$("quizArea"); area.style.display="flex"; area.innerHTML="";
+  const opts=[...STOPS.map((s,i)=>({n:s.name,i}))].sort(()=>Math.random()-0.5);
+  opts.forEach(o=>{
+    const b=document.createElement("button");
+    b.textContent=o.n;
+    b.onclick=()=>{
+      if(o.i===correctIdx){ b.classList.add("correct");
+        [...area.children].forEach(x=>x.disabled=true);
+        $("sceneName").textContent=STOPS[correctIdx].name+" · "+STOPS[correctIdx].act;
+      } else { b.classList.add("wrong"); b.disabled=true; }
+    };
+    area.appendChild(b);
+  });
+}
+function arrive(){
+  const idx = STOPS.findIndex(s=>s.min===now);
+  if(idx>=0){
+    stopped=true; running=false; clearInterval(timer);
+    setScene(STOPS[idx], idx);
+    if(idx===STOPS.length-1){
+      $("arrivedMsg").style.display="block";
+      $("recordTip").style.display="none";
+      $("finish").style.display="block";
+      $("btnGo").textContent="✅ 行程完成";
+      $("btnGo").disabled=true;
+    }
+  }
+}
+function tick(){
+  now++;
+  drawClock(now); updateStops();
+  const idx = STOPS.findIndex(s=>s.min===now);
+  const pct = 4 + ((now-START)/(END-START))*92;
+  $("tramIcon").style.left = pct+"%";
+  if(idx>=0 && idx>0){ arrive(); }        // 中途站及終站自動停車
+  else if(now>=END){ arrive(); }
+}
+$("btnGo").onclick = ()=>{
+  if($("btnGo").disabled) return;
+  stopped=false;
+  $("btnGo").textContent = running?"▶️ 繼續開車":"▶️ 出發";
+  if(!running){ running=true; timer=setInterval(tick,speedMs); }
+};
+$("btnPause").onclick = ()=>{ running=false; clearInterval(timer); };
+$("btnReveal").onclick = ()=>{ revealed=true; $("digital").classList.remove("hidden"); };
+$("btnReset").onclick = ()=>{
+  running=false; clearInterval(timer); now=START; stopped=true; revealed=false;
+  $("btnGo").disabled=false; $("btnGo").textContent="▶️ 出發";
+  $("finish").style.display="none";
+  $("digital").classList.add("hidden");
+  drawClock(now); updateStops();
+  $("tramIcon").style.left="4%";
+  setScene(STOPS[0],0);
+};
+function resetJourney(){
+  running=false; clearInterval(timer); now=START; stopped=true; revealed=false;
+  $("btnGo").disabled=false; $("btnGo").textContent="▶️ 出發";
+  $("arrivedMsg").style.display="none"; $("finish").style.display="none";
+  $("recordTip").style.display="block";
+  $("tramIcon").style.left="4%";
+  drawClock(now);
+  setScene(STOPS[0],0);
+}
+$("modeEasy").onclick = ()=>{
+  mode="easy"; $("modeEasy").classList.add("active"); $("modeHard").classList.remove("active");
+  applyModeLabels(); resetJourney();
+};
+$("modeHard").onclick = ()=>{
+  mode="hard"; $("modeHard").classList.add("active"); $("modeEasy").classList.remove("active");
+  applyModeLabels(); resetJourney();
+};
+$("spdSlow").onclick = ()=>{ speedMs=5000; $("spdSlow").classList.add("active"); $("spdFast").classList.remove("active"); };
+$("spdFast").onclick = ()=>{ speedMs=2000; $("spdFast").classList.add("active"); $("spdSlow").classList.remove("active"); };
+
+function applyModeLabels(){ for(let i=0;i<STOPS.length;i++){ const el=$("stopLabel"+i); if(el) el.style.visibility = mode==="hard"?"hidden":"visible"; } }
+drawClock(now);
+setScene(STOPS[0],0);
+</script>
+</body>
+</html>
